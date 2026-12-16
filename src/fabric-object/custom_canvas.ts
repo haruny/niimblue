@@ -25,6 +25,8 @@ export class CustomCanvas extends fabric.Canvas {
   private readonly TAIL_WIDTH = 40;
   private readonly GRAY = "#CFCFCF";
   private readonly MIRROR_GHOST_COLOR = "rgba(0, 0, 0, 0.3)";
+  private readonly MIRROR_GHOST_ALPHA = 0.35;
+  private readonly MIRROR_GHOST_BOX_FILL = "rgba(0, 0, 0, 0.08)";
   private customBackground: boolean = true;
   private highlightMirror: boolean = true;
   private gridEnabled: boolean = false;
@@ -38,6 +40,17 @@ export class CustomCanvas extends fabric.Canvas {
     super(el, options);
     this.setupZoomAndPan();
     this.preserveObjectStacking = true;
+
+    // Fabric only redraws the upper overlay on selection changes; force a lower-canvas
+    // redraw so the mirrored preview's dashed selection box appears/disappears immediately.
+    const refreshMirrorSelection = () => {
+      if (this.highlightMirror && (this.labelProps.mirror === "copy" || this.labelProps.mirror === "flip")) {
+        this.requestRenderAll();
+      }
+    };
+    this.on("selection:created", refreshMirrorSelection);
+    this.on("selection:updated", refreshMirrorSelection);
+    this.on("selection:cleared", refreshMirrorSelection);
   }
 
   private setupZoomAndPan() {
@@ -293,8 +306,12 @@ export class CustomCanvas extends fabric.Canvas {
       roundRadius = 0;
     }
 
-    // Draw tail
+    // Draw tail. "start"/"end" center the tail on the first/second half (e.g. T25*38+40
+    // cable labels whose tail attaches to the upper half instead of the vertical midpoint).
     ctx.fillStyle = this.GRAY;
+
+    const tailAlignFactor =
+      this.labelProps.tailAlign === "start" ? 0.25 : this.labelProps.tailAlign === "end" ? 0.75 : 0.5;
 
     ctx.beginPath();
     if (
@@ -304,13 +321,13 @@ export class CustomCanvas extends fabric.Canvas {
       if (this.labelProps.tailPos === "right") {
         ctx.rect(
           bb.endX - roundRadius,
-          bb.endY / 2 - this.TAIL_WIDTH / 2,
+          bb.startY + bb.height * tailAlignFactor - this.TAIL_WIDTH / 2,
           this.width - bb.endX + roundRadius,
           this.TAIL_WIDTH,
         );
       } else if (this.labelProps.tailPos === "bottom") {
         ctx.rect(
-          bb.endX / 2 - this.TAIL_WIDTH / 2,
+          bb.startX + bb.width * tailAlignFactor - this.TAIL_WIDTH / 2,
           bb.endY - roundRadius,
           this.TAIL_WIDTH,
           this.height - bb.endY + roundRadius,
@@ -318,13 +335,13 @@ export class CustomCanvas extends fabric.Canvas {
       } else if (this.labelProps.tailPos === "left") {
         ctx.rect(
           0,
-          bb.endY / 2 - this.TAIL_WIDTH / 2,
+          bb.startY + bb.height * tailAlignFactor - this.TAIL_WIDTH / 2,
           bb.startX + roundRadius,
           this.TAIL_WIDTH,
         );
       } else if (this.labelProps.tailPos === "top") {
         ctx.rect(
-          bb.endX / 2 - this.TAIL_WIDTH / 2,
+          bb.startX + bb.width * tailAlignFactor - this.TAIL_WIDTH / 2,
           0,
           this.TAIL_WIDTH,
           bb.startY + roundRadius,
@@ -366,7 +383,7 @@ export class CustomCanvas extends fabric.Canvas {
           ctx.roundRect(x, bb.startY, segmentWidth, bb.height, roundRadius),
         ); // Other parts
       } else {
-        ctx.roundRect(0, 0, this.width, this.height, roundRadius);
+        ctx.roundRect(bb.startX, bb.startY, bb.width, bb.height, roundRadius);
       }
     } else {
       ctx.rect(bb.startX, bb.startY, bb.width, bb.height);
@@ -426,23 +443,55 @@ export class CustomCanvas extends fabric.Canvas {
       return;
     }
 
-    ctx.save();
+    const activeObject = this.getActiveObject();
 
     objects.forEach((obj) => {
       const infos = this.getMirroredObjectCoords(obj);
+      if (infos.length === 0) {
+        return;
+      }
+
+      const origCenter = obj.getPointByOrigin("center", "center");
+      const isSelected = activeObject === obj;
+      const bbox = isSelected ? obj.getBoundingRect() : null;
+
       infos.forEach((info) => {
-        const bbox = obj.getBoundingRect();
-        ctx.fillStyle = this.MIRROR_GHOST_COLOR;
-        ctx.fillRect(
-          info.pos.x - bbox.width / 2,
-          info.pos.y - bbox.height / 2,
-          bbox.width,
-          bbox.height,
-        );
+        // Re-render the live object via canvas transform (no async cloning per frame)
+        // in muted gray so users see the exact mirrored output while editing.
+        ctx.save();
+        ctx.globalAlpha *= this.MIRROR_GHOST_ALPHA;
+        ctx.filter = "grayscale(100%)";
+        ctx.translate(info.pos.x, info.pos.y);
+        if (info.flip) {
+          ctx.rotate(Math.PI);
+        }
+        ctx.translate(-origCenter.x, -origCenter.y);
+        obj.render(ctx);
         ctx.restore();
+
+        // Only highlight the mirrored bounding box while its source object is selected.
+        if (isSelected && bbox) {
+          ctx.save();
+          ctx.fillStyle = this.MIRROR_GHOST_BOX_FILL;
+          ctx.strokeStyle = this.MIRROR_GHOST_COLOR;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 3]);
+          ctx.fillRect(
+            info.pos.x - bbox.width / 2,
+            info.pos.y - bbox.height / 2,
+            bbox.width,
+            bbox.height,
+          );
+          ctx.strokeRect(
+            info.pos.x - bbox.width / 2,
+            info.pos.y - bbox.height / 2,
+            bbox.width,
+            bbox.height,
+          );
+          ctx.restore();
+        }
       });
     });
-    ctx.restore();
   }
 
   /**
@@ -536,15 +585,29 @@ export class CustomCanvas extends fabric.Canvas {
     this.snapToPixel(object);
   }
 
+  /** Centers object in the printable label bounds (excluding tail) */
+  override centerObject(object: fabric.FabricObject): void {
+    if ((this.labelProps.tailLength ?? 0) > 0) {
+      const bounds = this.getLabelBounds();
+      this._centerObject(
+        object,
+        new fabric.Point(bounds.startX + bounds.width / 2, bounds.startY + bounds.height / 2),
+      );
+      return;
+    }
+
+    super.centerObject(object);
+  }
+
   /** Centers object horizontally in the canvas or label part */
   override centerObjectH(object: fabric.FabricObject): void {
-    if ((this.labelProps.split ?? "none") !== "none") {
+    if ((this.labelProps.split ?? "none") !== "none" || (this.labelProps.tailLength ?? 0) > 0) {
       const pos = object.getPointByOrigin("center", "center");
       const bounds = this.getLabelBounds();
       const fold = this.getFoldInfo();
       let centerX = bounds.startX + bounds.width / 2;
 
-      if (fold.axis !== "horizontal") {
+      if (fold.axis === "vertical") {
         fold.segments.forEach((seg) => {
           if (pos.x >= seg.start && pos.x <= seg.end) {
             centerX = seg.start + (seg.end - seg.start) / 2;
@@ -563,13 +626,13 @@ export class CustomCanvas extends fabric.Canvas {
 
   /** Centers object vertically in the canvas or label part */
   override centerObjectV(object: fabric.FabricObject): void {
-    if ((this.labelProps.split ?? "none") !== "none") {
+    if ((this.labelProps.split ?? "none") !== "none" || (this.labelProps.tailLength ?? 0) > 0) {
       const pos = object.getPointByOrigin("center", "center");
       const bounds = this.getLabelBounds();
       const fold = this.getFoldInfo();
       let centerY = bounds.startY + bounds.height / 2;
 
-      if (fold.axis !== "vertical") {
+      if (fold.axis === "horizontal") {
         fold.segments.forEach((seg) => {
           if (pos.y >= seg.start && pos.y <= seg.end) {
             centerY = seg.start + (seg.end - seg.start) / 2;
