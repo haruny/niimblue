@@ -14,6 +14,7 @@
   import { printerInfo, printerMeta } from "$/stores/app";
   import { tr } from "$/utils/i18n";
   import { DEFAULT_LABEL_PRESETS } from "$/defaults";
+  import { STANDARD_LABEL_GROUPS } from "$/standard_labels";
   import { onMount, tick } from "svelte";
   import { LocalStoragePersistence } from "$/utils/persistence";
   import type { PrintDirection } from "@mmote/niimbluelib";
@@ -41,6 +42,7 @@
 
   let labelPresets = $state<LabelPreset[]>(DEFAULT_LABEL_PRESETS);
   let selectedPresetIndex = $state<number>(-1);
+  let selectedStandardTemplate = $state<string>("");
 
   let title = $state<string | undefined>("");
   let prevUnit: LabelUnit = "mm";
@@ -134,27 +136,46 @@
     });
   };
 
+  /** Apply common geometry/split/tail fields shared by saved presets and standard templates. */
+  const applyPresetFields = (tpl: Omit<LabelPreset, "dpmm" | "unit">) => {
+    printDirection = tpl.printDirection;
+    width = tpl.width;
+    height = tpl.height;
+    title = tpl.title ?? "";
+    shape = tpl.shape ?? "rect";
+    split = tpl.split ?? "none";
+    splitParts = tpl.splitParts ?? 2;
+    tailPos = tpl.tailPos ?? "right";
+    tailLength = tpl.tailLength ?? 0;
+    mirror = tpl.mirror ?? "none";
+    hasPresetOffset = tpl.offset !== undefined;
+    offset = tpl.offset !== undefined ? { ...tpl.offset } : getFallbackOffset();
+  };
+
   const onLabelPresetSelected = (index: number) => {
     const preset = labelPresets[index];
     selectedPresetIndex = index;
+    selectedStandardTemplate = "";
 
     if (preset !== undefined) {
       dpmm = preset.dpmm;
       prevUnit = preset.unit;
       unit = preset.unit;
-      printDirection = preset.printDirection;
-      width = preset.width;
-      height = preset.height;
-      title = preset.title ?? "";
-      shape = preset.shape ?? "rect";
-      split = preset.split ?? "none";
-      splitParts = preset.splitParts ?? 2;
-      tailPos = preset.tailPos ?? "right";
-      tailLength = preset.tailLength ?? 0;
-      mirror = preset.mirror ?? "none";
-      hasPresetOffset = preset.offset !== undefined;
-      offset = preset.offset !== undefined ? { ...preset.offset } : getFallbackOffset();
+      applyPresetFields(preset);
     }
+  };
+
+  const onStandardTemplateSelected = () => {
+    if (!selectedStandardTemplate) return;
+    const [groupIdxStr, itemIdxStr] = selectedStandardTemplate.split(":");
+    const tpl = STANDARD_LABEL_GROUPS[Number(groupIdxStr)]?.items[Number(itemIdxStr)];
+    if (!tpl) return;
+
+    // Keep the user's current `dpmm` so each standard mm size works for both 203 and 300 dpi printers.
+    selectedPresetIndex = -1;
+    prevUnit = "mm";
+    unit = "mm";
+    applyPresetFields(tpl);
   };
 
   const applyAndClose = () => {
@@ -322,18 +343,9 @@
 
   onMount(() => {
     const defaultPreset: LabelPreset = DEFAULT_LABEL_PRESETS[0];
-    width = defaultPreset.width;
-    height = defaultPreset.height;
     prevUnit = defaultPreset.unit;
     unit = defaultPreset.unit;
-    printDirection = defaultPreset.printDirection;
-    shape = defaultPreset.shape ?? "rect";
-    split = defaultPreset.split ?? "none";
-    tailPos = defaultPreset.tailPos ?? "right";
-    tailLength = defaultPreset.tailLength ?? 0;
-    mirror = defaultPreset.mirror ?? "none";
-    hasPresetOffset = defaultPreset.offset !== undefined;
-    offset = defaultPreset.offset !== undefined ? { ...defaultPreset.offset } : getFallbackOffset();
+    applyPresetFields(defaultPreset);
 
     try {
       const savedPresets: LabelPreset[] | null = LocalStoragePersistence.loadLabelPresets();
@@ -389,12 +401,26 @@
   {/each}
 
   <LabelPresetsBrowser
-    class="mb-1"
+    class="mb-2"
     presets={labelPresets}
     selectedIndex={selectedPresetIndex}
     onItemSelected={onLabelPresetSelected}
     onItemDelete={onLabelPresetDelete}
     onItemExport={onLabelPresetExport} />
+
+  <div class="input-group flex-nowrap input-group-sm mb-2">
+    <span class="input-group-text">{$tr("params.label.standard_templates")}</span>
+    <select class="form-select" bind:value={selectedStandardTemplate} onchange={onStandardTemplateSelected}>
+      <option value="">{$tr("params.label.standard_templates.placeholder")}</option>
+      {#each STANDARD_LABEL_GROUPS as group, groupIdx (group.group)}
+        <optgroup label={group.group}>
+          {#each group.items as item, itemIdx (item.title)}
+            <option value={`${groupIdx}:${itemIdx}`}>{item.title}</option>
+          {/each}
+        </optgroup>
+      {/each}
+    </select>
+  </div>
 
   <div class="input-group flex-nowrap input-group-sm mb-2">
     <span class="input-group-text">{$tr("params.label.size")}</span>
