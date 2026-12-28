@@ -10,11 +10,12 @@
     type PreviewPropsOffset,
     type TailPosition,
   } from "$/types";
-  import LabelPresetsBrowser from "$/components/designer-controls/LabelPresetsBrowser.svelte";
   import { printerInfo, printerMeta } from "$/stores/app";
   import { tr } from "$/utils/i18n";
   import { DEFAULT_LABEL_PRESETS } from "$/defaults";
-  import { STANDARD_LABEL_GROUPS } from "$/standard_labels";
+  import type { StandardLabelTemplate } from "$/standard_labels";
+  import LabelPreviewSvg from "$/components/designer-controls/LabelPreviewSvg.svelte";
+  import LabelTemplatePicker from "$/components/designer-controls/LabelTemplatePicker.svelte";
   import { onMount, tick } from "svelte";
   import { LocalStoragePersistence } from "$/utils/persistence";
   import type { PrintDirection } from "@mmote/niimbluelib";
@@ -42,7 +43,8 @@
 
   let labelPresets = $state<LabelPreset[]>(DEFAULT_LABEL_PRESETS);
   let selectedPresetIndex = $state<number>(-1);
-  let selectedStandardTemplate = $state<string>("");
+  let selectedTemplateLabel = $state<string>("");
+  let templatePickerOpen = $state<boolean>(false);
 
   let title = $state<string | undefined>("");
   let prevUnit: LabelUnit = "mm";
@@ -152,27 +154,21 @@
     offset = tpl.offset !== undefined ? { ...tpl.offset } : getFallbackOffset();
   };
 
-  const onLabelPresetSelected = (index: number) => {
-    const preset = labelPresets[index];
-    selectedPresetIndex = index;
-    selectedStandardTemplate = "";
-
-    if (preset !== undefined) {
-      dpmm = preset.dpmm;
-      prevUnit = preset.unit;
-      unit = preset.unit;
-      applyPresetFields(preset);
-    }
+  const onLabelPresetSelected = (idx: number) => {
+    const preset = labelPresets[idx];
+    if (preset === undefined) return;
+    selectedPresetIndex = idx;
+    selectedTemplateLabel = preset.title || `${preset.width}×${preset.height}${preset.unit}`;
+    dpmm = preset.dpmm;
+    prevUnit = preset.unit;
+    unit = preset.unit;
+    applyPresetFields(preset);
   };
 
-  const onStandardTemplateSelected = () => {
-    if (!selectedStandardTemplate) return;
-    const [groupIdxStr, itemIdxStr] = selectedStandardTemplate.split(":");
-    const tpl = STANDARD_LABEL_GROUPS[Number(groupIdxStr)]?.items[Number(itemIdxStr)];
-    if (!tpl) return;
-
+  const onStandardTemplateSelected = (tpl: StandardLabelTemplate) => {
     // Keep the user's current `dpmm` so each standard mm size works for both 203 and 300 dpi printers.
     selectedPresetIndex = -1;
+    selectedTemplateLabel = tpl.title;
     prevUnit = "mm";
     unit = "mm";
     applyPresetFields(tpl);
@@ -190,6 +186,7 @@
 
     if (selectedPresetIndex === idx) {
       selectedPresetIndex = -1;
+      selectedTemplateLabel = "";
     } else if (selectedPresetIndex > idx) {
       selectedPresetIndex--;
     }
@@ -373,7 +370,7 @@
 </script>
 
 <AppModal title={$tr("params.label.menu_title")} {onClose} bind:this={modalRef} size="lg">
-  <div class="mb-1">
+  <div class="d-flex flex-wrap gap-1 mb-2">
     <button class="btn btn-sm btn-outline-secondary" onclick={onImportClicked}>
       <MdIcon icon="data_object" />
       {$tr("params.label.import")}
@@ -382,9 +379,54 @@
       <MdIcon icon="data_object" />
       {$tr("params.label.export_all")}
     </button>
+    <button
+      type="button"
+      class="btn btn-sm {templatePickerOpen ? 'btn-primary' : 'btn-outline-secondary'}"
+      onclick={() => (templatePickerOpen = !templatePickerOpen)}
+      aria-expanded={templatePickerOpen}>
+      <MdIcon icon="view_module" />
+      {$tr("params.label.load_template")}
+    </button>
+    {#if selectedPresetIndex !== -1}
+      <button
+        type="button"
+        class="btn btn-sm btn-outline-secondary"
+        onclick={() => onLabelPresetExport(selectedPresetIndex)}
+        title={$tr("params.label.export")}>
+        <MdIcon icon="download" />
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm btn-outline-danger"
+        onclick={() => onLabelPresetDelete(selectedPresetIndex)}
+        title={$tr("params.label.delete")}>
+        <MdIcon icon="delete" />
+      </button>
+    {/if}
   </div>
 
-  <div class="mb-2 text-secondary">
+  <LabelTemplatePicker
+    bind:open={templatePickerOpen}
+    presets={labelPresets}
+    {selectedPresetIndex}
+    selectedLabel={selectedTemplateLabel}
+    onPresetSelected={onLabelPresetSelected}
+    onStandardSelected={onStandardTemplateSelected} />
+
+  <div class="label-preview border rounded d-flex justify-content-center align-items-center p-2 mb-1">
+    <LabelPreviewSvg
+      {width}
+      {height}
+      {printDirection}
+      {shape}
+      {split}
+      {splitParts}
+      {tailPos}
+      {tailLength}
+      caption={title?.trim() || `${width}×${height}${unit}`} />
+  </div>
+
+  <div class="mb-2 text-secondary small">
     {$tr("params.label.current")}
     {labelProps.size.width}x{labelProps.size.height}
     {$tr("params.label.px")}
@@ -393,33 +435,15 @@
     {:else if labelProps.printDirection === "left"}
       ({$tr("params.label.direction")} {$tr("params.label.direction.left")})
     {/if}
-    <button class="btn btn-sm" onclick={fillWithCurrentParams}><MdIcon icon="arrow_downward" /></button>
   </div>
 
   {#each warnings as line (line)}
     <div class="mb-1 text-warning">{line}</div>
   {/each}
 
-  <LabelPresetsBrowser
-    class="mb-2"
-    presets={labelPresets}
-    selectedIndex={selectedPresetIndex}
-    onItemSelected={onLabelPresetSelected}
-    onItemDelete={onLabelPresetDelete}
-    onItemExport={onLabelPresetExport} />
-
   <div class="input-group flex-nowrap input-group-sm mb-2">
-    <span class="input-group-text">{$tr("params.label.standard_templates")}</span>
-    <select class="form-select" bind:value={selectedStandardTemplate} onchange={onStandardTemplateSelected}>
-      <option value="">{$tr("params.label.standard_templates.placeholder")}</option>
-      {#each STANDARD_LABEL_GROUPS as group, groupIdx (group.group)}
-        <optgroup label={group.group}>
-          {#each group.items as item, itemIdx (item.title)}
-            <option value={`${groupIdx}:${itemIdx}`}>{item.title}</option>
-          {/each}
-        </optgroup>
-      {/each}
-    </select>
+    <span class="input-group-text">{$tr("params.label.label_title")}</span>
+    <input class="form-control" type="text" bind:value={title} />
   </div>
 
   <div class="input-group flex-nowrap input-group-sm mb-2">
@@ -515,34 +539,36 @@
       {/each}
     </div>
 
-    <div class="input-group flex-nowrap input-group-sm tail-pos-switch mb-2" role="group">
-      <span class="input-group-text w-100">{$tr("params.label.tail.position")}</span>
-      {#each tailPositions as v (v)}
-        <input
-          type="radio"
-          class="btn-check"
-          name="tail-pos"
-          id="tail-{v}"
-          autocomplete="off"
-          bind:group={tailPos}
-          value={v} />
-        <label class="btn btn-outline-secondary px-3" for="tail-{v}">
-          <div class="svg-icon"></div>
-        </label>
-      {/each}
-    </div>
-
     <div class="input-group flex-nowrap input-group-sm mb-2">
       <span class="input-group-text">{$tr("params.label.tail.length")}</span>
-      <input class="form-control" type="number" min="1" bind:value={tailLength} />
+      <input class="form-control" type="number" min="0" bind:value={tailLength} />
       <span class="input-group-text">
         {#if unit === "mm"}{$tr("params.label.mm")}{/if}
         {#if unit === "px"}{$tr("params.label.px")}{/if}
       </span>
     </div>
+
+    {#if tailLength > 0}
+      <div class="input-group flex-nowrap input-group-sm tail-pos-switch mb-2" role="group">
+        <span class="input-group-text w-100">{$tr("params.label.tail.position")}</span>
+        {#each tailPositions as v (v)}
+          <input
+            type="radio"
+            class="btn-check"
+            name="tail-pos"
+            id="tail-{v}"
+            autocomplete="off"
+            bind:group={tailPos}
+            value={v} />
+          <label class="btn btn-outline-secondary px-3" for="tail-{v}">
+            <div class="svg-icon"></div>
+          </label>
+        {/each}
+      </div>
+    {/if}
   {/if}
 
-  <div class="input-group input-group-sm mb-2">
+  <div class="input-group input-group-sm">
     <span class="input-group-text">{$tr("preview.offset")}</span>
     <span class="input-group-text"><MdIcon icon="unfold_more" class="r-90" /></span>
     <input class="form-control" type="number" bind:value={offset.x} onchange={onOffsetChange} />
@@ -552,11 +578,6 @@
       <option value="inner">{$tr("preview.offset.inner")}</option>
       <option value="outer">{$tr("preview.offset.outer")}</option>
     </select>
-  </div>
-
-  <div class="input-group flex-nowrap input-group-sm">
-    <span class="input-group-text">{$tr("params.label.label_title")}</span>
-    <input class="form-control" type="text" bind:value={title} />
   </div>
 
   {#snippet footer()}
@@ -573,6 +594,10 @@
 </AppModal>
 
 <style>
+  .label-preview {
+    min-height: 104px;
+  }
+
   .svg-icon {
     height: 1.5em;
     width: 1.5em;
