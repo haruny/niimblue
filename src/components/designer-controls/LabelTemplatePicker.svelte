@@ -119,6 +119,7 @@
                     split={entry.item.split}
                     splitParts={entry.item.splitParts}
                     tailPos={entry.item.tailPos}
+                    tailAlign={entry.item.tailAlign}
                     tailLength={entry.item.tailLength}
                     maxWidth={84}
                     maxHeight={40} />
@@ -153,6 +154,7 @@
                     split={item.split}
                     splitParts={item.splitParts}
                     tailPos={item.tailPos}
+                    tailAlign={item.tailAlign}
                     tailLength={item.tailLength}
                     maxWidth={84}
                     maxHeight={40} />

@@ -87,6 +87,7 @@ export const STANDARD_LABEL_GROUPS: StandardLabelGroup[] = [
         split: "horizontal",
         splitParts: 2,
         tailPos: "right",
+        tailAlign: "start",
         tailLength: 40,
         mirror: "none",
       },

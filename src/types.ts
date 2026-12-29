@@ -11,6 +11,7 @@ export type MoveDirection = "up" | "down" | "left" | "right";
 export type LabelShape = "rect" | "rounded_rect" | "circle";
 export type LabelSplit = "none" | "vertical" | "horizontal";
 export type TailPosition = "right" | "bottom" | "left" | "top";
+export type TailAlign = "start" | "center" | "end";
 export type MirrorType = "none" | "copy" | "flip";
 
 type _Range<T extends number, R extends unknown[]> = R["length"] extends T ? R[number] : _Range<T, [R["length"], ...R]>;
@@ -42,6 +43,7 @@ export const LabelPropsSchema = z.object({
   split: z.enum(["none", "vertical", "horizontal"]).default("none").optional(),
   splitParts: z.number().min(1).default(2).optional(),
   tailPos: z.enum(["right", "bottom", "left", "top"]).default("right").optional(),
+  tailAlign: z.enum(["start", "center", "end"]).default("center").optional(),
   tailLength: z.number().default(0).optional(),
   mirror: z.enum(["none", "copy", "flip"]).default("none").optional(),
   offset: PreviewPropsOffsetSchema.optional(),
@@ -58,6 +60,7 @@ export const LabelPresetSchema = z.object({
   split: z.enum(["none", "vertical", "horizontal"]).default("none").optional(),
   splitParts: z.number().min(1).default(2).optional(),
   tailPos: z.enum(["right", "bottom", "left", "top"]).default("right").optional(),
+  tailAlign: z.enum(["start", "center", "end"]).default("center").optional(),
   tailLength: z.number().default(0).optional(),
   mirror: z.enum(["none", "copy", "flip"]).default("none").optional(),
   offset: PreviewPropsOffsetSchema.optional(),

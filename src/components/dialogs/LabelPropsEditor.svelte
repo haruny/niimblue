@@ -8,6 +8,7 @@
     type LabelUnit,
     type MirrorType,
     type PreviewPropsOffset,
+    type TailAlign,
     type TailPosition,
   } from "$/types";
   import { printerInfo, printerMeta } from "$/stores/app";
@@ -16,6 +17,7 @@
   import type { StandardLabelTemplate } from "$/standard_labels";
   import LabelPreviewSvg from "$/components/designer-controls/LabelPreviewSvg.svelte";
   import LabelTemplatePicker from "$/components/designer-controls/LabelTemplatePicker.svelte";
+  import type { MaterialIcon } from "$/styles/mdi_icons";
   import { onMount, tick } from "svelte";
   import { LocalStoragePersistence } from "$/utils/persistence";
   import type { PrintDirection } from "@mmote/niimbluelib";
@@ -36,6 +38,12 @@
   let { labelProps, onChange, onClose }: Props = $props();
 
   const tailPositions: TailPosition[] = ["right", "bottom", "left", "top"];
+  const tailAligns: TailAlign[] = ["start", "center", "end"];
+  const tailAlignIcons: Record<TailAlign, MaterialIcon> = {
+    start: "align_vertical_top",
+    center: "align_vertical_center",
+    end: "align_vertical_bottom",
+  };
   const printDirections: PrintDirection[] = ["left", "top"];
   const labelShapes: LabelShape[] = ["rect", "rounded_rect", "circle"];
   const labelSplits: LabelSplit[] = ["none", "vertical", "horizontal"];
@@ -58,6 +66,7 @@
   let splitParts = $state<number>(2);
   let tailLength = $state<number>(0);
   let tailPos = $state<TailPosition>("right");
+  let tailAlign = $state<TailAlign>("center");
   let mirror = $state<MirrorType>("none");
   let offset = $state<PreviewPropsOffset>({ x: 0, y: 0, offsetType: "inner" });
   let hasPresetOffset = $state<boolean>(false);
@@ -132,6 +141,7 @@
       split,
       splitParts,
       tailPos,
+      tailAlign,
       tailLength: Math.floor(newTailLength),
       mirror,
       offset: hasPresetOffset ? { ...offset } : undefined,
@@ -148,6 +158,7 @@
     split = tpl.split ?? "none";
     splitParts = tpl.splitParts ?? 2;
     tailPos = tpl.tailPos ?? "right";
+    tailAlign = tpl.tailAlign ?? "center";
     tailLength = tpl.tailLength ?? 0;
     mirror = tpl.mirror ?? "none";
     hasPresetOffset = tpl.offset !== undefined;
@@ -222,6 +233,7 @@
     split,
     splitParts,
     tailPos,
+    tailAlign,
     tailLength,
     mirror,
     offset: { ...offset },
@@ -299,6 +311,7 @@
     split = labelProps.split ?? "none";
     splitParts = labelProps.splitParts ?? 2;
     tailPos = labelProps.tailPos ?? "right";
+    tailAlign = labelProps.tailAlign ?? "center";
     tailLength = labelProps.tailLength ?? 0;
     mirror = labelProps.mirror ?? "none";
     hasPresetOffset = labelProps.offset !== undefined;
@@ -361,7 +374,8 @@
   });
 
   $effect(() => {
-    if (split === "none" || tailLength < 0) tailLength = 0;
+    // Tails are supported on any non-circle label (including unsplit labels).
+    if (shape === "circle" || tailLength < 0) tailLength = 0;
   });
 
   $effect(() => {
@@ -422,6 +436,7 @@
       {split}
       {splitParts}
       {tailPos}
+      {tailAlign}
       {tailLength}
       caption={title?.trim() || `${width}×${height}${unit}`} />
   </div>
@@ -538,7 +553,9 @@
         </label>
       {/each}
     </div>
+  {/if}
 
+  {#if shape !== "circle"}
     <div class="input-group flex-nowrap input-group-sm mb-2">
       <span class="input-group-text">{$tr("params.label.tail.length")}</span>
       <input class="form-control" type="number" min="0" bind:value={tailLength} />
@@ -562,6 +579,23 @@
             value={v} />
           <label class="btn btn-outline-secondary px-3" for="tail-{v}">
             <div class="svg-icon"></div>
+          </label>
+        {/each}
+      </div>
+
+      <div class="input-group flex-nowrap input-group-sm mb-2" role="group">
+        <span class="input-group-text w-100">{$tr("params.label.tail.align")}</span>
+        {#each tailAligns as v (v)}
+          <input
+            type="radio"
+            class="btn-check"
+            name="tail-align"
+            id="tail-align-{v}"
+            autocomplete="off"
+            bind:group={tailAlign}
+            value={v} />
+          <label class="btn btn-outline-secondary px-3" for="tail-align-{v}">
+            <MdIcon icon={tailAlignIcons[v]} class={tailPos === "top" || tailPos === "bottom" ? "r-270" : ""} />
           </label>
         {/each}
       </div>

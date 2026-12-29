@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { LabelShape, LabelSplit, TailPosition } from "$/types";
+  import type { LabelShape, LabelSplit, TailAlign, TailPosition } from "$/types";
   import type { PrintDirection } from "@mmote/niimbluelib";
 
   interface Props {
@@ -10,6 +10,7 @@
     split?: LabelSplit;
     splitParts?: number;
     tailPos?: TailPosition;
+    tailAlign?: TailAlign;
     tailLength?: number;
     maxWidth?: number;
     maxHeight?: number;
@@ -24,6 +25,7 @@
     split = "none",
     splitParts = 2,
     tailPos = "right",
+    tailAlign = "center",
     tailLength = 0,
     maxWidth = 260,
     maxHeight = 84,
@@ -45,28 +47,29 @@
 
     if (shape !== "circle" && tailLength > 0) {
       const tLen = tailLength * scale;
+      const alignFactor = tailAlign === "start" ? 0.25 : tailAlign === "end" ? 0.75 : 0.5;
       if (tailPos === "right") {
         const clamped = Math.min(tLen, svgW * 0.85);
         bw = Math.max(svgW - clamped, 8);
         const th = Math.max(4, Math.min(14, bh * 0.28));
-        tailRect = { x: bx + bw - 2, y: by + (bh - th) / 2, w: clamped + 2, h: th };
+        tailRect = { x: bx + bw - 2, y: by + bh * alignFactor - th / 2, w: clamped + 2, h: th };
       } else if (tailPos === "left") {
         const clamped = Math.min(tLen, svgW * 0.85);
         bx = clamped;
         bw = Math.max(svgW - clamped, 8);
         const th = Math.max(4, Math.min(14, bh * 0.28));
-        tailRect = { x: 0, y: by + (bh - th) / 2, w: clamped + 2, h: th };
+        tailRect = { x: 0, y: by + bh * alignFactor - th / 2, w: clamped + 2, h: th };
       } else if (tailPos === "bottom") {
         const clamped = Math.min(tLen, svgH * 0.85);
         bh = Math.max(svgH - clamped, 8);
         const tw = Math.max(4, Math.min(14, bw * 0.28));
-        tailRect = { x: bx + (bw - tw) / 2, y: by + bh - 2, w: tw, h: clamped + 2 };
+        tailRect = { x: bx + bw * alignFactor - tw / 2, y: by + bh - 2, w: tw, h: clamped + 2 };
       } else if (tailPos === "top") {
         const clamped = Math.min(tLen, svgH * 0.85);
         by = clamped;
         bh = Math.max(svgH - clamped, 8);
         const tw = Math.max(4, Math.min(14, bw * 0.28));
-        tailRect = { x: bx + (bw - tw) / 2, y: 0, w: tw, h: clamped + 2 };
+        tailRect = { x: bx + bw * alignFactor - tw / 2, y: 0, w: tw, h: clamped + 2 };
       }
     }
 
