@@ -144,7 +144,7 @@
   {#if caption}
     <span
       class="preview-caption"
-      style={`left: ${geo.bx + geo.bw / 2}px; top: ${geo.by + geo.bh / 2}px;`}>
+      style={`left: ${geo.bx + geo.bw / 2}px; top: ${geo.by + geo.bh / 2}px; max-width: ${Math.max((shape === "circle" ? Math.min(geo.bw, geo.bh) : geo.bw) - 10, 12)}px;`}>
       {caption}
     </span>
   {/if}
@@ -157,9 +157,12 @@
     background-color: rgba(255, 255, 255, 0.85);
     color: black;
     border-radius: 6px;
-    padding: 1px 6px;
-    font-size: 0.85rem;
+    padding: 1px 4px;
+    font-size: 0.78rem;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-sizing: border-box;
     pointer-events: none;
   }
 </style>
